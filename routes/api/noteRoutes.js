@@ -5,13 +5,13 @@ const { authMiddleware } = require('../../utils/auth');
 // Apply authMiddleware to all routes in this file
 router.use(authMiddleware);
  
-// GET /api/notes - Get all notes for the logged-in user
-// THIS IS THE ROUTE THAT CURRENTLY HAS THE FLAW
+// GET /api/notes - Get all notes for the logged-in user. // THIS IS THE ROUTE THAT CURRENTLY HAS THE FLAW
+
+// This currently finds all notes in the database.
+// It should only find notes owned by the logged in user.
 router.get('/', async (req, res) => {
-  // This currently finds all notes in the database.
-  // It should only find notes owned by the logged in user.
   try {
-    const notes = await Note.find({});
+    const notes = await Note.find({ user: req.user._id }); // fixed; to only find notes for the logged in user
     res.json(notes);
   } catch (err) {
     res.status(500).json(err);
@@ -23,7 +23,7 @@ router.post('/', async (req, res) => {
   try {
     const note = await Note.create({
       ...req.body,
-      // The user ID needs to be added here
+      user: req.user._id,      // added user ID here
     });
     res.status(201).json(note);
   } catch (err) {
@@ -31,30 +31,39 @@ router.post('/', async (req, res) => {
   }
 });
  
-// PUT /api/notes/:id - Update a note
+// PUT /api/notes/:id - Update a note. For the logged-in/owner only
 router.put('/:id', async (req, res) => {
   try {
-    // This needs an authorization check
-    const note = await Note.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    
+    const note = await Note.findById(req.params.id);  // added an authorization check
     if (!note) {
       return res.status(404).json({ message: 'No note found with this id!' });
     }
-    res.json(note);
-  } catch (err) {
+    if (note.user.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: 'You are not authorized to update this note!' });
+    }
+    const updatedNote = await Note.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    res.json(updatedNote);
+  }
+  catch (err) {
     res.status(500).json(err);
   }
 });
  
-// DELETE /api/notes/:id - Delete a note
+// DELETE /api/notes/:id - Delete a note. For the logged-in/owner only
 router.delete('/:id', async (req, res) => {
   try {
-    // This needs an authorization check
-    const note = await Note.findByIdAndDelete(req.params.id);
+    const note = await Note.findById(req.params.id);  // added an authorization check
     if (!note) {
       return res.status(404).json({ message: 'No note found with this id!' });
     }
+    if (note.user.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: 'You are not authorized to delete this note!' });
+    }
+    const deletedNote = await Note.findByIdAndDelete(req.params.id);
     res.json({ message: 'Note deleted!' });
-  } catch (err) {
+  }
+  catch (err) {
     res.status(500).json(err);
   }
 });
